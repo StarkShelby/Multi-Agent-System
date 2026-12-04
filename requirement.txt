@@ -1,0 +1,67 @@
+
+# ==========================================
+# MULTI-AGENT AI RESEARCH SYSTEM
+# ==========================================
+
+# 1. LangChain and LCEL
+langchain
+langchain-core
+langchain-community
+langchain-openai
+langchain-mistralai
+langchain-text-splitters
+langchain-classic
+
+# 2. Multi-Agent Framework
+langgraph
+langgraph-checkpoint
+
+# 3. OpenAI API
+openai
+
+# 4. Web Search - Tavily
+tavily-python
+langchain-tavily
+
+# 5. Web Scraping - HTML Parsing
+beautifulsoup4
+lxml
+html5lib
+soupsieve
+
+# 6. Web Scraping - HTTP Requests
+requests
+httpx
+aiohttp
+
+# 7. Advanced Web Scraping
+trafilatura
+readability-lxml
+newspaper3k
+duckduckgo-search
+
+# 8. Browser Automation (Optional)
+playwright
+
+# 9. Environment Variables
+python-dotenv
+
+# 10. Data Validation
+pydantic
+typing-extensions
+
+# 11. Retry and Async Utilities
+tenacity
+anyio
+
+# 12. Data Processing
+pandas
+numpy
+
+# 13. Logging and Utilities
+colorama
+tqdm
+
+# 14. Jupyter Development (Optional)
+ipykernel
+jupyter
