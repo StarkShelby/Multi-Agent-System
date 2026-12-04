@@ -285,6 +285,9 @@ class PipelineRunner:
             elif stage == "writer":
                 results["report"] = output
                 results["parsed_report"] = parse_report(output)
+                results["images"] = self._place_images_in_report(
+                    results.get("images") or [], output
+                )
             elif stage == "critic":
                 results["feedback"] = output
                 parsed_critic = parse_critic(output)
@@ -330,6 +333,21 @@ class PipelineRunner:
                 redact_secrets(str(exc)),
             )
             return []
+
+    def _place_images_in_report(
+        self, images: list[dict[str, Any]], report: str
+    ) -> list[dict[str, Any]]:
+        """Optionally associate real visual metadata with matching headings."""
+        try:
+            import tools
+
+            place_fn = getattr(tools, "place_images_for_report", None)
+            if callable(place_fn):
+                placed = place_fn(images, report)
+                return placed if isinstance(placed, list) else images
+        except Exception as exc:
+            logger.info("Optional image placement skipped: %s", redact_secrets(str(exc)))
+        return images
 
     def _invoke_stage(
         self,
