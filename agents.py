@@ -12,21 +12,33 @@ from dotenv import load_dotenv
 
 load_dotenv()
 #model setup
-# Primary model - Groq GPT OSS 120B
+# Primary model - Fast free-tier Groq model without mid-generation cutoff
 primary_llm = ChatGroq(
-    model="openai/gpt-oss-20b",
+    model="qwen/qwen3.8-27b",
     temperature=0,
-    max_retries=1
+    max_tokens=4096,
+    max_retries=2,
+    timeout=60,
 )
 
-# Fallback 1 - Groq GPT OSS 20B
-fallback_llm = ChatOllama(
+# Fallback 1 - High-capacity Groq model
+fallback_groq_llm = ChatGroq(
+    model="openai/gpt-oss-120b",
+    temperature=0,
+    max_tokens=4096,
+    max_retries=2,
+    timeout=60,
+)
+
+# Fallback 2 - Local Ollama model
+fallback_ollama_llm = ChatOllama(
     model="ministral-3:3b",
     temperature=0
 )
 
 llm = primary_llm.with_fallbacks([
-    fallback_llm
+    fallback_groq_llm,
+    fallback_ollama_llm,
 ])
 
 #1st agent

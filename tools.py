@@ -25,6 +25,63 @@ def web_search(query:str) -> str:
             f"Title:{r['title']}\nURL:{r['url']}\nSnippet:{r['content'][:300]}\n"
         )
     return "\n---\n".join(out)
+_EXCLUDED_IMAGE_PATTERNS = (
+    ".svg",
+    "favicon",
+    "sprite",
+    "pixel",
+    "1x1",
+    "logo",
+    "avatar",
+    "badge",
+    "emoji",
+)
+
+
+def fetch_topic_images(query: str, max_images: int = 6) -> list[dict]:
+    """Fetch relevant, described images for a research topic via Tavily."""
+    results = _get_tavily_client().search(
+        query=query,
+        max_results=5,
+        include_images=True,
+        include_image_descriptions=True,
+    )
+    raw_images = results.get("images") or []
+    seen: set[str] = set()
+    cleaned: list[dict] = []
+
+    for item in raw_images:
+        if isinstance(item, str):
+            url = item.strip()
+            title = None
+            description = None
+        elif isinstance(item, dict):
+            url = str(item.get("url") or "").strip()
+            title = str(item.get("title") or "").strip() or None
+            description = str(item.get("description") or "").strip() or None
+        else:
+            continue
+
+        if not url.startswith(("http://", "https://")) or url in seen:
+            continue
+        lower = url.lower()
+        if any(pat in lower for pat in _EXCLUDED_IMAGE_PATTERNS):
+            continue
+
+        seen.add(url)
+        cleaned.append(
+            {
+                "url": url,
+                "title": title,
+                "description": description,
+            }
+        )
+        if len(cleaned) >= max_images:
+            break
+
+    return cleaned
+
+
 @tool
 def scrape_url(url:str)->str:
     """Scrape and return clean text content from a give n url for deeper reading"""

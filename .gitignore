@@ -45,3 +45,10 @@ models/
 # Temporary files
 *.tmp
 *.bak
+
+# Local database and frontend artifacts
+research_history.db*
+.auth_secret
+frontend/node_modules/
+frontend/dist/
+frontend/.env.local

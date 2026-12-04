@@ -65,3 +65,8 @@ tqdm
 # 14. Jupyter Development (Optional)
 ipykernel
 jupyter
+
+# 15. API Server & Testing
+fastapi
+uvicorn
+pytest
