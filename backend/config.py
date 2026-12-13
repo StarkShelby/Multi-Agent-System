@@ -20,6 +20,7 @@ MIN_TOPIC_LENGTH = 3
 MAX_TOPIC_LENGTH = 2000
 
 _DEFAULT_CORS = [
+    "https://multi-agent-system-ivory.vercel.app",
     "http://localhost:5173",
     "http://127.0.0.1:5173",
     "http://localhost:4173",
