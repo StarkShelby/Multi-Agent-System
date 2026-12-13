@@ -1,5 +1,7 @@
 
 from langchain.agents import create_agent
+from langchain_google_genai import ChatGoogleGenerativeAI
+
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 from langchain_mistralai import ChatMistralAI
@@ -31,11 +33,18 @@ fallback_groq_llm = ChatGroq(
     max_retries=2,
     timeout=60,
 )
+fallback_llm2 = ChatGoogleGenerativeAI(
+    model="gemini-3.5-flash-lite",
+    temperature=0,
+    max_output_tokens=2048,
+    timeout=45,
+)
 
 
 
 llm = primary_llm.with_fallbacks([
     fallback_groq_llm,
+    fallback_llm2
 ])
 
 

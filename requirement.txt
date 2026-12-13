@@ -9,6 +9,7 @@ langchain-core
 langchain-community
 langchain-groq
 langchain-openai
+langchain-google-genai
 langchain-mistralai
 langchain-text-splitters
 langchain-classic
