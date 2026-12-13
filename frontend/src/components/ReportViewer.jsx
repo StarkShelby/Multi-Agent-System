@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { AlertCircle, Award, Check, Copy, Download, ExternalLink, Eye, FileText, Maximize2, PanelLeft, Printer, RotateCcw, ThumbsUp, X } from 'lucide-react'
+import { AlertCircle, Award, Check, Copy, Download, ExternalLink, Eye, FileText, Image as ImageIcon, Maximize2, PanelLeft, Printer, RotateCcw, ThumbsUp, X } from 'lucide-react'
 import { formatRelativeDate } from '../utils/errorHandler'
 
 const slugify = (value = '') => value.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'section'
@@ -18,17 +18,19 @@ function splitArticle(markdown = '') {
 
 function takeaways(text = '') { return text.split('\n').map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').trim()).filter(Boolean).slice(0, 4) }
 
-function ReportImage({ image, onExpand }) {
+function ReportImage({ image, onExpand, className = 'my-8' }) {
   const [failed, setFailed] = useState(false); const imageUrl = image.image_url || image.url
   if (!imageUrl || failed) return null
   const alt = image.alt_text || image.title || image.description || 'Research visual'; const sourceUrl = image.source_url
-  return <figure className="my-8 overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101217] print-surface"><button type="button" onClick={() => onExpand(image)} className="group relative block w-full overflow-hidden bg-zinc-950 text-left" aria-label={`Expand image: ${alt}`}><img src={imageUrl} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="max-h-[520px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.015]" /><span className="no-print absolute right-3 top-3 rounded-lg bg-black/70 p-2 text-zinc-100 opacity-0 transition-opacity group-hover:opacity-100"><Maximize2 className="h-4 w-4" /></span></button><figcaption className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><p className="text-sm text-zinc-200">{image.caption || image.description || image.title}</p>{image.source_name && <p className="mt-1 text-xs text-zinc-500">Image source: {image.source_name}</p>}</div>{sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="no-print inline-flex shrink-0 items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200"><span>View source</span><ExternalLink className="h-3.5 w-3.5" /></a>}</figcaption></figure>
+  return <figure className={`${className} overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101217] print-surface`}><button type="button" onClick={() => onExpand(image)} className="group relative block w-full overflow-hidden bg-zinc-950 text-left" aria-label={`Expand image: ${alt}`}><img src={imageUrl} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} className="max-h-[520px] w-full object-cover transition-transform duration-500 group-hover:scale-[1.015]" /><span className="no-print absolute right-3 top-3 rounded-lg bg-black/70 p-2 text-zinc-100 opacity-0 transition-opacity group-hover:opacity-100"><Maximize2 className="h-4 w-4" /></span></button><figcaption className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-start sm:justify-between"><div className="min-w-0"><p className="text-sm text-zinc-200">{image.caption || image.description || image.title}</p>{image.source_name && <p className="mt-1 text-xs text-zinc-500">Image source: {image.source_name}</p>}</div>{sourceUrl && <a href={sourceUrl} target="_blank" rel="noopener noreferrer" className="no-print inline-flex shrink-0 items-center gap-1 text-xs text-indigo-300 hover:text-indigo-200"><span>View source</span><ExternalLink className="h-3.5 w-3.5" /></a>}</figcaption></figure>
 }
 
 function MarkdownArticle({ content, images, onExpand }) {
+  const sectionImages = images.filter((image) => !image.is_related_visual)
+  const relatedVisuals = images.filter((image) => image.is_related_visual)
   return <><ReactMarkdown remarkPlugins={[remarkGfm]} components={{
     h1: ({ children }) => <h1 className="article-h1">{children}</h1>, h2: ({ children }) => <h2 id={slugify(String(children))} className="article-h2 scroll-mt-24">{children}</h2>, h3: ({ children }) => <h3 id={slugify(String(children))} className="article-h3 scroll-mt-24">{children}</h3>, p: ({ children }) => <p className="article-p">{children}</p>, ul: ({ children }) => <ul className="article-list">{children}</ul>, ol: ({ children }) => <ol className="article-list list-decimal">{children}</ol>, blockquote: ({ children }) => <blockquote className="article-quote">{children}</blockquote>, a: ({ href, children }) => <a href={href} target="_blank" rel="noopener noreferrer" className="text-indigo-300 underline decoration-indigo-400/40 underline-offset-4 hover:text-indigo-200">{children}</a>, table: ({ children }) => <div className="article-table"><table>{children}</table></div>, code: ({ inline, children }) => inline ? <code className="rounded bg-white/[0.08] px-1.5 py-0.5 text-[.88em] text-indigo-200">{children}</code> : <code>{children}</code>,
-  }}>{content}</ReactMarkdown>{images.map((image, index) => <ReportImage image={image} onExpand={onExpand} key={`${image.image_url || image.url}-${index}`} />)}</>
+  }}>{content}</ReactMarkdown>{sectionImages.map((image, index) => <ReportImage image={image} onExpand={onExpand} key={`section-${image.image_url || image.url}-${index}`} />)}{relatedVisuals.length > 0 && <div className="mt-8 border-t border-white/[0.08] pt-5"><p className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-[.14em] text-cyan-300"><ImageIcon className="h-4 w-4" />Related visuals</p><p className="mb-4 text-xs leading-relaxed text-zinc-500">Topic-related images to help illustrate this report.</p><div className="grid gap-4 sm:grid-cols-2">{relatedVisuals.map((image, index) => <ReportImage image={image} onExpand={onExpand} className="my-0" key={`related-${image.image_url || image.url}-${index}`} />)}</div></div>}</>
 }
 
 function CriticList({ icon, title, color, items = [] }) { if (!items.length) return null; return <div className="mt-5"><p className={`flex items-center gap-1.5 text-xs font-semibold ${color}`}>{icon}{title}</p><ul className="mt-2 space-y-2 text-sm leading-relaxed text-zinc-300">{items.map((item, index) => <li key={index}>• {item}</li>)}</ul></div> }
@@ -43,7 +45,34 @@ export function ReportViewer({ session, onRetryCritic, isBusy = false }) {
   const results = session?.results || {}; const rawReport = results.report || ''; const parsedReport = results.parsed_report || {}
   const [copied, setCopied] = useState(false); const [wide, setWide] = useState(false); const [showCritic, setShowCritic] = useState(true); const [selectedImage, setSelectedImage] = useState(null); const [activeSection, setActiveSection] = useState('')
   const sections = useMemo(() => splitArticle(rawReport), [rawReport]); const sources = parsedReport.sources || []
-  const visualBySection = useMemo(() => { const available = (results.images || []).filter((image) => image && (image.image_url || image.url)); return sections.reduce((map, section) => { const key = slugify(section.title); map[key] = available.filter((image) => slugify(image.related_section || '') === key); return map }, {}) }, [results.images, sections])
+  const visualBySection = useMemo(() => {
+    const available = (Array.isArray(results.images) ? results.images : []).filter(
+      (image) => image && (image.image_url || image.url)
+    )
+    const sectionKeys = new Set(sections.map((section) => slugify(section.title)))
+    const map = sections.reduce((sectionImages, section) => {
+      const key = slugify(section.title)
+      sectionImages[key] = available.filter(
+        (image) =>
+          image.related_section &&
+          slugify(image.related_section) === key
+      )
+      return sectionImages
+    }, {})
+    const unassigned = available
+      .filter(
+        (image) =>
+          !image.related_section ||
+          !sectionKeys.has(slugify(image.related_section))
+      )
+      .map((image) => ({ ...image, is_related_visual: true }))
+    const firstSection = sections[0]
+    if (firstSection && unassigned.length) {
+      const key = slugify(firstSection.title)
+      map[key] = [...map[key], ...unassigned]
+    }
+    return map
+  }, [results.images, sections])
   useEffect(() => { const headings = [...document.querySelectorAll('.research-article h2[id], .research-article h3[id]')]; if (!headings.length) return undefined; const observer = new IntersectionObserver((entries) => entries.forEach((entry) => { if (entry.isIntersecting) setActiveSection(entry.target.id) }), { rootMargin: '-18% 0px -72% 0px' }); headings.forEach((heading) => observer.observe(heading)); return () => observer.disconnect() }, [rawReport])
   if (!rawReport) return null
   const exportMarkdown = [`# ${session.topic}`, rawReport.trim(), results.feedback ? `---\n\n## Critic Evaluation\n\n${results.feedback}` : ''].filter(Boolean).join('\n\n'); const copy = async () => { try { await navigator.clipboard.writeText(exportMarkdown); setCopied(true); window.setTimeout(() => setCopied(false), 1800) } catch {} }; const download = () => { const blob = new Blob([exportMarkdown], { type: 'text/markdown;charset=utf-8' }); const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `${slugify(session.topic)}.md`; link.click(); URL.revokeObjectURL(url) }; const summary = parsedReport.introduction || sections[0]?.content?.join('\n') || ''; const findings = takeaways(parsedReport.key_findings || '')

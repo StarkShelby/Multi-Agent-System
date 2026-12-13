@@ -74,8 +74,16 @@ def redact_secrets(text: str) -> str:
 
 def get_auth_provider_status() -> dict:
     """Return non-secret configuration status for OTP email and OAuth providers."""
+    smtp_user = os.getenv("SMTP_USER", "").strip() or os.getenv(
+        "SMTP_USERNAME", ""
+    ).strip()
+    smtp_from = (
+        os.getenv("SMTP_FROM", "").strip()
+        or os.getenv("SMTP_FROM_EMAIL", "").strip()
+        or smtp_user
+    )
     smtp_configured = bool(
-        os.getenv("SMTP_HOST", "").strip() and os.getenv("SMTP_FROM", os.getenv("SMTP_USER", "")).strip()
+        os.getenv("SMTP_HOST", "").strip() and smtp_from
     )
     app_env = os.getenv("APP_ENV", "development").strip().lower()
     allow_dev_preview = app_env != "production" and os.getenv("ALLOW_DEV_OTP_PREVIEW", "true").strip().lower() != "false"

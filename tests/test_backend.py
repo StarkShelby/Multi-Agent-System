@@ -14,10 +14,11 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend.auth import create_access_token, decode_access_token
-from backend.config import redact_secrets
+from backend.config import get_auth_provider_status, redact_secrets
 from backend.database import ResearchDatabase
 from backend.error_mapper import map_stage_exception
 from backend.main import create_app
+from backend.otp_oauth import deliver_otp_email
 from backend.parsers import parse_critic, parse_report
 from backend.runner import PipelineRunner
 
@@ -141,6 +142,56 @@ def test_secret_redaction_and_error_mapping(monkeypatch):
     timeout_err = map_stage_exception(TimeoutError(), "reader", timeout_seconds=30)
     assert timeout_err.code == "STAGE_TIMEOUT"
     assert "30s" in timeout_err.message
+
+
+def test_otp_email_uses_brevo_smtp_environment_names(monkeypatch):
+    monkeypatch.setenv("SMTP_HOST", "smtp-relay.brevo.com")
+    monkeypatch.setenv("SMTP_PORT", "587")
+    monkeypatch.setenv("SMTP_USERNAME", "brevo-login@example.com")
+    monkeypatch.setenv("SMTP_PASSWORD", "smtp-password")
+    monkeypatch.setenv("SMTP_FROM_EMAIL", "verified@example.com")
+    monkeypatch.delenv("SMTP_USER", raising=False)
+    monkeypatch.delenv("SMTP_FROM", raising=False)
+
+    sent_messages = []
+    login_calls = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout):
+            assert host == "smtp-relay.brevo.com"
+            assert port == 587
+            assert timeout == 12
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def ehlo(self):
+            pass
+
+        def has_extn(self, extension):
+            return extension == "STARTTLS"
+
+        def starttls(self):
+            pass
+
+        def login(self, username, password):
+            login_calls.append((username, password))
+
+        def send_message(self, message):
+            sent_messages.append(message)
+
+    monkeypatch.setattr("backend.otp_oauth.smtplib.SMTP", FakeSMTP)
+
+    assert get_auth_provider_status()["otp"]["delivery"] == "email"
+    assert deliver_otp_email("recipient@example.com", "123456", "Ada") == "email"
+    assert login_calls == [("brevo-login@example.com", "smtp-password")]
+    assert len(sent_messages) == 1
+    assert sent_messages[0]["From"] == "verified@example.com"
+    assert sent_messages[0]["To"] == "recipient@example.com"
+    assert "123456" in sent_messages[0].get_content()
 
 
 def test_jwt_lifecycle_and_auth_endpoints(tmp_path):

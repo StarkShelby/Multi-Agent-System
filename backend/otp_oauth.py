@@ -51,9 +51,15 @@ def deliver_otp_email(email: str, code: str, name: Optional[str] = None) -> str:
     if provider_status["smtp_configured"]:
         smtp_host = os.getenv("SMTP_HOST", "").strip()
         smtp_port = int(os.getenv("SMTP_PORT", "587"))
-        smtp_user = os.getenv("SMTP_USER", "").strip()
+        smtp_user = os.getenv("SMTP_USER", "").strip() or os.getenv(
+            "SMTP_USERNAME", ""
+        ).strip()
         smtp_pass = os.getenv("SMTP_PASSWORD", "").strip()
-        smtp_from = os.getenv("SMTP_FROM", smtp_user).strip()
+        smtp_from = (
+            os.getenv("SMTP_FROM", "").strip()
+            or os.getenv("SMTP_FROM_EMAIL", "").strip()
+            or smtp_user
+        )
         use_ssl = os.getenv("SMTP_USE_SSL", "").strip().lower() == "true" or smtp_port == 465
 
         greeting = f"Hi {name}," if name else "Hello,"
@@ -89,7 +95,7 @@ def deliver_otp_email(email: str, code: str, name: Optional[str] = None) -> str:
 
     if provider_status["delivery"] == "dev_console":
         logger.info(
-            "[DEV OTP PREVIEW] Verification code for %s is %s (configure SMTP_HOST/SMTP_FROM for real email delivery)",
+            "[DEV OTP PREVIEW] Verification code for %s is %s (configure SMTP_HOST and SMTP_FROM/SMTP_FROM_EMAIL for real email delivery)",
             email,
             code,
         )

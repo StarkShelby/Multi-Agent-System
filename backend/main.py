@@ -356,7 +356,7 @@ def create_app(
                     status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                     detail={
                         "code": "EMAIL_DELIVERY_NOT_CONFIGURED",
-                        "message": "Email OTP delivery is not configured on the server. Set SMTP_HOST and SMTP_FROM.",
+                        "message": "Email OTP delivery is not configured on the server. Set SMTP_HOST and SMTP_FROM (or SMTP_FROM_EMAIL).",
                     },
                 )
             raise
