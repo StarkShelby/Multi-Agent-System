@@ -1,6 +1,5 @@
 
 from langchain.agents import create_agent
-from langchain_ollama import ChatOllama
 from langchain_groq import ChatGroq
 from langchain_openai import ChatOpenAI
 from langchain_mistralai import ChatMistralAI
@@ -14,8 +13,7 @@ load_dotenv()
 #model setup
 # Primary model - Fast free-tier Groq model without mid-generation cutoff
 PRIMARY_MODEL_NAME = "qwen/qwen3.8-27b"
-FALLBACK_GROQ_MODEL_NAME = "openai/gpt-oss-120b"
-FALLBACK_OLLAMA_MODEL_NAME = "ministral-3:3b"
+FALLBACK_GROQ_MODEL_NAME = "openai/gpt-oss-20b"
 
 primary_llm = ChatGroq(
     model=PRIMARY_MODEL_NAME,
@@ -34,15 +32,10 @@ fallback_groq_llm = ChatGroq(
     timeout=60,
 )
 
-# Fallback 2 - Local Ollama model
-fallback_ollama_llm = ChatOllama(
-    model=FALLBACK_OLLAMA_MODEL_NAME,
-    temperature=0
-)
+
 
 llm = primary_llm.with_fallbacks([
     fallback_groq_llm,
-    fallback_ollama_llm,
 ])
 
 
@@ -53,7 +46,6 @@ def model_route_for_stage(stage: str) -> str:
     return (
         f"Groq/{PRIMARY_MODEL_NAME} (primary) -> "
         f"Groq/{FALLBACK_GROQ_MODEL_NAME} (fallback) -> "
-        f"Ollama/{FALLBACK_OLLAMA_MODEL_NAME} (fallback)"
     )
 
 

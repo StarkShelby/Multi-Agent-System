@@ -75,6 +75,8 @@ class RegisterRequest(BaseModel):
     @field_validator("password")
     @classmethod
     def check_password(cls, value: str) -> str:
+        
+        
         return validate_password(value)
 
 
