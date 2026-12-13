@@ -2,7 +2,6 @@
 # Environment variables and API keys
 .env
 .env.*
-!.env.example
 
 # Python virtual environment
 .venv/
@@ -51,4 +50,4 @@ research_history.db*
 .auth_secret
 frontend/node_modules/
 frontend/dist/
-frontend/.env.local
+
