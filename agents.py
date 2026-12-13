@@ -13,8 +13,12 @@ from dotenv import load_dotenv
 load_dotenv()
 #model setup
 # Primary model - Fast free-tier Groq model without mid-generation cutoff
+PRIMARY_MODEL_NAME = "qwen/qwen3.8-27b"
+FALLBACK_GROQ_MODEL_NAME = "openai/gpt-oss-120b"
+FALLBACK_OLLAMA_MODEL_NAME = "ministral-3:3b"
+
 primary_llm = ChatGroq(
-    model="qwen/qwen3.8-27b",
+    model=PRIMARY_MODEL_NAME,
     temperature=0,
     max_tokens=4096,
     max_retries=2,
@@ -23,7 +27,7 @@ primary_llm = ChatGroq(
 
 # Fallback 1 - High-capacity Groq model
 fallback_groq_llm = ChatGroq(
-    model="openai/gpt-oss-120b",
+    model=FALLBACK_GROQ_MODEL_NAME,
     temperature=0,
     max_tokens=4096,
     max_retries=2,
@@ -32,7 +36,7 @@ fallback_groq_llm = ChatGroq(
 
 # Fallback 2 - Local Ollama model
 fallback_ollama_llm = ChatOllama(
-    model="ministral-3:3b",
+    model=FALLBACK_OLLAMA_MODEL_NAME,
     temperature=0
 )
 
@@ -40,6 +44,18 @@ llm = primary_llm.with_fallbacks([
     fallback_groq_llm,
     fallback_ollama_llm,
 ])
+
+
+def model_route_for_stage(stage: str) -> str:
+    """Describe the configured model fallback order for an LLM-backed stage."""
+    if stage not in {"search", "reader", "writer", "critic"}:
+        raise ValueError(f"Unknown LLM stage: {stage}")
+    return (
+        f"Groq/{PRIMARY_MODEL_NAME} (primary) -> "
+        f"Groq/{FALLBACK_GROQ_MODEL_NAME} (fallback) -> "
+        f"Ollama/{FALLBACK_OLLAMA_MODEL_NAME} (fallback)"
+    )
+
 
 #1st agent
 def search_agent():

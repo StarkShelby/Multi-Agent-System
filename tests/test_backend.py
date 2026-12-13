@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 import time
 from types import SimpleNamespace
@@ -276,21 +277,34 @@ def test_api_validation_and_health(tmp_path):
         assert missing.json()["error"]["code"] == "SESSION_NOT_FOUND"
 
 
-def test_full_pipeline_images_user_isolation_and_delete(tmp_path, monkeypatch):
+def test_full_pipeline_images_user_isolation_and_delete(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO, logger="researchflow.runner")
     monkeypatch.setenv("TAVILY_API_KEY", "tvly-test-key-for-unit-test")
 
     class FakeAgent:
         def __init__(self, reply: str):
             self.reply = reply
 
-        def invoke(self, _payload):
+        def invoke(self, _payload, config=None):
+            for callback in (config or {}).get("callbacks", []):
+                callback.on_chat_model_start(
+                    {"id": ["test_provider", "FakeChatModel"], "kwargs": {}},
+                    [],
+                    invocation_params={"model": "test-model"},
+                )
             return {"messages": [SimpleNamespace(content=self.reply)]}
 
     class FakeChain:
         def __init__(self, reply: str):
             self.reply = reply
 
-        def invoke(self, _payload):
+        def invoke(self, _payload, config=None):
+            for callback in (config or {}).get("callbacks", []):
+                callback.on_chat_model_start(
+                    {"id": ["test_provider", "FakeChatModel"], "kwargs": {}},
+                    [],
+                    invocation_params={"model": "test-model"},
+                )
             return self.reply
 
     fake_agents = SimpleNamespace(
@@ -298,6 +312,7 @@ def test_full_pipeline_images_user_isolation_and_delete(tmp_path, monkeypatch):
         reader_agent=lambda: FakeAgent(SAMPLE_READER_OUTPUT),
         writer_chain=FakeChain(SAMPLE_REPORT),
         critic_chain=FakeChain(SAMPLE_CRITIC),
+        model_route_for_stage=lambda stage: f"test-route:{stage}",
     )
     fake_tools = SimpleNamespace(fetch_topic_images=lambda _q, _m=6: SAMPLE_IMAGES)
     monkeypatch.setitem(sys.modules, "agents", fake_agents)
@@ -324,6 +339,10 @@ def test_full_pipeline_images_user_isolation_and_delete(tmp_path, monkeypatch):
         assert final["critic_score"] == 8.5
         assert final["results"]["report"] == SAMPLE_REPORT.strip()
         assert final["results"]["images"] == SAMPLE_IMAGES
+        assert "stage 'writer' configured LLM route: test-route:writer" in caplog.text
+        assert "stage 'writer' LLM invocation started" in caplog.text
+        assert "provider=test_provider | model=test-model" in caplog.text
+        assert "image search completed | provider=Tavily Search API | model=none" in caplog.text
 
         # Bob cannot view, bookmark, or delete Alice's session
         assert client.get(f"/api/research/{session_id}", headers=bob_headers).status_code == 404
@@ -371,19 +390,19 @@ def test_partial_failure_and_stage_retry_preserves_completed_stages(
             self.reply = reply
             self.count_search = count_search
 
-        def invoke(self, _payload):
+        def invoke(self, _payload, config=None):
             if self.count_search:
                 state["search_calls"] += 1
             return {"messages": [SimpleNamespace(content=self.reply)]}
 
     class FlakyWriterChain:
-        def invoke(self, _payload):
+        def invoke(self, _payload, config=None):
             if state["writer_should_fail"]:
                 raise RuntimeError("429 RateLimitError: Groq quota reached")
             return SAMPLE_REPORT
 
     class FakeCriticChain:
-        def invoke(self, _payload):
+        def invoke(self, _payload, config=None):
             return SAMPLE_CRITIC
 
     fake_agents = SimpleNamespace(
@@ -391,6 +410,7 @@ def test_partial_failure_and_stage_retry_preserves_completed_stages(
         reader_agent=lambda: FakeAgent(SAMPLE_READER_OUTPUT),
         writer_chain=FlakyWriterChain(),
         critic_chain=FakeCriticChain(),
+        model_route_for_stage=lambda stage: f"test-route:{stage}",
     )
     monkeypatch.setitem(sys.modules, "agents", fake_agents)
 

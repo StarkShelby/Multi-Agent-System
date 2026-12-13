@@ -9,6 +9,8 @@ import threading
 import time
 from typing import Any, Callable, Optional
 
+from langchain_core.callbacks import BaseCallbackHandler
+
 from backend.config import (
     DEFAULT_STAGE_TIMEOUT_SECONDS,
     get_logger,
@@ -24,6 +26,44 @@ from backend.error_mapper import (
 from backend.parsers import STAGE_ORDER, parse_critic, parse_report
 
 logger = get_logger("researchflow.runner")
+
+
+class ModelInvocationLogger(BaseCallbackHandler):
+    """Log the concrete chat model selected for a pipeline model invocation."""
+
+    def __init__(self, session_id: str, stage: str) -> None:
+        self.session_id = session_id
+        self.stage = stage
+
+    def on_chat_model_start(
+        self,
+        serialized: dict[str, Any],
+        messages: list[list[Any]],
+        **kwargs: Any,
+    ) -> None:
+        invocation_params = kwargs.get("invocation_params") or {}
+        serialized_kwargs = serialized.get("kwargs") or {}
+        model = (
+            invocation_params.get("model")
+            or invocation_params.get("model_name")
+            or invocation_params.get("model_id")
+            or serialized_kwargs.get("model")
+            or serialized_kwargs.get("model_name")
+            or "unknown"
+        )
+        model_id = serialized.get("id") or []
+        provider = (
+            ".".join(str(part) for part in model_id[:2])
+            if isinstance(model_id, (list, tuple)) and len(model_id) >= 2
+            else "unknown"
+        )
+        logger.info(
+            "Session %s stage '%s' LLM invocation started | provider=%s | model=%s",
+            self.session_id,
+            self.stage,
+            provider,
+            model,
+        )
 
 
 class SessionEventBus:
@@ -266,7 +306,7 @@ class PipelineRunner:
         t0 = time.monotonic()
         try:
             output, warning = self._invoke_stage(
-                stage, topic, session["results"], timeout_seconds
+                session["id"], stage, topic, session["results"], timeout_seconds
             )
             elapsed_ms = int((time.monotonic() - t0) * 1000)
 
@@ -279,7 +319,7 @@ class PipelineRunner:
             results = session["results"]
             if stage == "search":
                 results["search_result"] = output
-                results["images"] = self._safe_fetch_images(topic)
+                results["images"] = self._safe_fetch_images(topic, session["id"])
             elif stage == "reader":
                 results["reader_result"] = output
             elif stage == "writer":
@@ -315,21 +355,41 @@ class PipelineRunner:
             session = self.db.save_session_state(session)
             return session
 
-    def _safe_fetch_images(self, topic: str) -> list[dict[str, Any]]:
+    def _safe_fetch_images(
+        self, topic: str, session_id: str
+    ) -> list[dict[str, Any]]:
         """Fetch relevant visual references for the topic without failing search."""
+        logger.info(
+            "Session %s image search started | provider=Tavily Search API | "
+            "model=none | include_images=true",
+            session_id,
+        )
         try:
             import tools
 
             fetch_fn = getattr(tools, "fetch_topic_images", None)
             if not callable(fetch_fn):
+                logger.info(
+                    "Session %s image search skipped | provider=Tavily Search API | "
+                    "reason=image search function unavailable",
+                    session_id,
+                )
                 return []
             future = self._stage_pool.submit(fetch_fn, topic, 6)
             images = future.result(timeout=8)
-            return images if isinstance(images, list) else []
+            valid_images = images if isinstance(images, list) else []
+            logger.info(
+                "Session %s image search completed | provider=Tavily Search API | "
+                "model=none | results=%d",
+                session_id,
+                len(valid_images),
+            )
+            return valid_images
         except Exception as exc:
             logger.info(
-                "Optional image fetch skipped for topic '%s': %s",
-                topic[:60],
+                "Session %s image search skipped | provider=Tavily Search API | "
+                "model=none | reason=%s",
+                session_id,
                 redact_secrets(str(exc)),
             )
             return []
@@ -351,12 +411,29 @@ class PipelineRunner:
 
     def _invoke_stage(
         self,
+        session_id: str,
         stage: str,
         topic: str,
         results: dict[str, Any],
         timeout_seconds: int,
     ) -> tuple[str, Optional[str]]:
         import agents  # Deferred import so missing env/import issues are caught per-stage
+
+        route_getter = getattr(agents, "model_route_for_stage", None)
+        model_route = (
+            route_getter(stage)
+            if callable(route_getter)
+            else "not reported by agent configuration"
+        )
+        logger.info(
+            "Session %s stage '%s' configured LLM route: %s",
+            session_id,
+            stage,
+            model_route,
+        )
+        invoke_config = {
+            "callbacks": [ModelInvocationLogger(session_id, stage)]
+        }
 
         if stage == "search":
             if not os.getenv("TAVILY_API_KEY", "").strip():
@@ -372,7 +449,8 @@ class PipelineRunner:
                                 f"find recent,reliable and detailed information about: {topic}",
                             )
                         ]
-                    }
+                    },
+                    config=invoke_config,
                 )
                 return _extract_message_content(res)
 
@@ -402,7 +480,8 @@ class PipelineRunner:
                                 f"Search Results:\n{search_result[:800]}",
                             )
                         ]
-                    }
+                    },
+                    config=invoke_config,
                 )
                 return _extract_message_content(res)
 
@@ -442,7 +521,8 @@ class PipelineRunner:
 
             def _do_writer() -> str:
                 res = agents.writer_chain.invoke(
-                    {"topic": topic, "research": research_combined}
+                    {"topic": topic, "research": research_combined},
+                    config=invoke_config,
                 )
                 return str(res or "").strip()
 
@@ -465,7 +545,10 @@ class PipelineRunner:
                 )
 
             def _do_critic() -> str:
-                res = agents.critic_chain.invoke({"report": report})
+                res = agents.critic_chain.invoke(
+                    {"report": report},
+                    config=invoke_config,
+                )
                 return str(res or "").strip()
 
             output = self._run_with_timeout(_do_critic, timeout_seconds)
